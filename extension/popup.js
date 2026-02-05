@@ -1,17 +1,42 @@
 document.addEventListener('DOMContentLoaded', () => {
   const countEl = document.getElementById('count');
+  const matchInfo = document.getElementById('matchInfo');
+  const matchCount = document.getElementById('matchCount');
   const startBtn = document.getElementById('startBtn');
   const generateBtn = document.getElementById('generateBtn');
   const exposeBtn = document.getElementById('exposeBtn');
   const clearBtn = document.getElementById('clearBtn');
+  const extractBtn = document.getElementById('extractBtn');
+  const extractStatus = document.getElementById('extractStatus');
+  const viewExtractedBtn = document.getElementById('viewExtractedBtn');
   const selectorSection = document.getElementById('selectorSection');
   const codeSection = document.getElementById('codeSection');
   const selectorOutput = document.getElementById('selectorOutput');
   const codeOutput = document.getElementById('codeOutput');
-  const matchCount = document.getElementById('matchCount');
-  const extractBtn = document.getElementById('extractBtn');
-  const extractStatus = document.getElementById('extractStatus');
-  const viewExtractedBtn = document.getElementById('viewExtractedBtn');
+  const detailToggles = document.getElementById('detailToggles');
+  const toggleSelectorBtn = document.getElementById('toggleSelectorBtn');
+  const toggleCodeBtn = document.getElementById('toggleCodeBtn');
+
+  // Track whether a selector is loaded (generated or from storage)
+  let hasSelector = false;
+
+  function showSelectorReady() {
+    hasSelector = true;
+    extractBtn.style.display = 'block';
+    detailToggles.style.display = 'block';
+    matchInfo.classList.add('visible');
+  }
+
+  function hideSelectorReady() {
+    hasSelector = false;
+    extractBtn.style.display = 'none';
+    detailToggles.style.display = 'none';
+    matchInfo.classList.remove('visible');
+    selectorSection.classList.remove('visible');
+    codeSection.classList.remove('visible');
+    toggleSelectorBtn.textContent = 'Show Selector';
+    toggleCodeBtn.textContent = 'Show Code';
+  }
 
   // Get current tab and update count
   async function updateCount() {
@@ -49,15 +74,11 @@ document.addEventListener('DOMContentLoaded', () => {
     selectorOutput.textContent = result.selector;
     matchCount.textContent = result.matchedCount;
     codeOutput.textContent = result.extractionCode;
+    showSelectorReady();
 
-    selectorSection.classList.add('visible');
-    codeSection.classList.add('visible');
-
-    // Show matched count on extension icon badge
     chrome.action.setBadgeText({ text: String(result.matchedCount) });
     chrome.action.setBadgeBackgroundColor({ color: '#ff6600' });
 
-    // Save selector for this URL
     await saveSelector(tab.url, {
       selector: result.selector,
       extractionCode: result.extractionCode
@@ -76,15 +97,24 @@ document.addEventListener('DOMContentLoaded', () => {
     await chrome.tabs.sendMessage(tab.id, { action: 'clearSelection' });
     await deleteSelector(tab.url);
     updateCount();
-    selectorSection.classList.remove('visible');
-    codeSection.classList.remove('visible');
-
-    // Clear the badge
+    hideSelectorReady();
+    extractStatus.style.display = 'none';
     chrome.action.setBadgeText({ text: '' });
   });
 
+  // Toggle detail sections
+  toggleSelectorBtn.addEventListener('click', () => {
+    const showing = selectorSection.classList.toggle('visible');
+    toggleSelectorBtn.textContent = showing ? 'Hide Selector' : 'Show Selector';
+  });
+
+  toggleCodeBtn.addEventListener('click', () => {
+    const showing = codeSection.classList.toggle('visible');
+    toggleCodeBtn.textContent = showing ? 'Hide Code' : 'Show Code';
+  });
+
   // Copy buttons
-  document.querySelectorAll('.copy-btn').forEach(btn => {
+  document.querySelectorAll('.copy-btn[data-target]').forEach(btn => {
     btn.addEventListener('click', () => {
       const targetId = btn.dataset.target;
       const text = document.getElementById(targetId).textContent;
@@ -134,8 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     selectorOutput.textContent = saved.selector;
     codeOutput.textContent = saved.extractionCode;
-    selectorSection.classList.add('visible');
-    codeSection.classList.add('visible');
+    showSelectorReady();
 
     try {
       const live = await chrome.tabs.sendMessage(tab.id, {

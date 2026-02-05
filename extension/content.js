@@ -413,10 +413,7 @@
       extractors.push(`text: el.textContent?.trim()`);
     }
 
-    const code = `// CSS Selector: ${selector}
-// Matched ${document.querySelectorAll(selector).length} elements
-
-const elements = document.querySelectorAll('${selector.replace(/'/g, "\\'")}');
+    const code = `const elements = document.querySelectorAll('${selector.replace(/'/g, "\\'")}');
 const data = Array.from(elements).map(el => ({
   ${extractors.join(',\n  ')}
 }));

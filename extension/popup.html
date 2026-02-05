@@ -62,6 +62,15 @@
       font-weight: bold;
       color: #00ff88;
     }
+    .status-match {
+      color: #ff6600;
+      font-size: 12px;
+      margin-top: 4px;
+      display: none;
+    }
+    .status-match.visible {
+      display: block;
+    }
     .output-section {
       margin-top: 15px;
       display: none;
@@ -119,6 +128,13 @@
       border-top: 1px solid #3d3d5c;
       margin: 15px 0;
     }
+    #extractStatus {
+      display: none;
+      color: #00ff88;
+      font-size: 11px;
+      margin-top: 5px;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -127,16 +143,29 @@
   <div class="status">
     <div class="status-count" id="count">0</div>
     <div>elements selected</div>
+    <div class="status-match" id="matchInfo">selector matches <span id="matchCount">0</span> elements</div>
   </div>
 
   <button class="btn btn-primary" id="startBtn">Start Selection Mode</button>
+  <button class="btn btn-primary" id="extractBtn" style="display:none">Extract Data</button>
   <button class="btn btn-secondary" id="generateBtn">Generate Selector</button>
   <button class="btn btn-secondary" id="exposeBtn">Expose to Console</button>
   <button class="btn btn-danger" id="clearBtn">Clear Selection</button>
+  <div id="extractStatus"></div>
+
+  <div class="info">
+    <span class="kbd">W</span> broader
+    <span class="kbd">S</span> narrower
+    <span class="kbd">E</span> select
+    <span class="kbd">Q</span> exit
+  </div>
+
+  <hr>
+  <button class="btn btn-secondary" id="viewExtractedBtn">View Extracted Data</button>
 
   <div class="output-section" id="selectorSection">
     <div class="output-header">
-      <span class="output-label">CSS Selector (matches <span id="matchCount">0</span>)</span>
+      <span class="output-label">CSS Selector</span>
       <button class="copy-btn" data-target="selectorOutput">Copy</button>
     </div>
     <div class="output-box" id="selectorOutput"></div>
@@ -148,20 +177,11 @@
       <button class="copy-btn" data-target="codeOutput">Copy</button>
     </div>
     <div class="output-box" id="codeOutput"></div>
-    <button class="btn btn-primary" id="extractBtn" style="margin-top:10px">Extract Data</button>
-    <div id="extractStatus" style="display:none;color:#00ff88;font-size:11px;margin-top:5px;text-align:center"></div>
   </div>
 
-  <hr>
-  <button class="btn btn-secondary" id="viewExtractedBtn">View Extracted Data</button>
-
-  <hr>
-  <div class="info">
-    <strong>Selection Mode Keys:</strong><br>
-    <span class="kbd">W</span> broader &nbsp;
-    <span class="kbd">S</span> narrower<br>
-    <span class="kbd">E</span> select &nbsp;
-    <span class="kbd">Q</span> exit
+  <div id="detailToggles" style="display:none;margin-top:10px;text-align:center">
+    <button class="copy-btn" id="toggleSelectorBtn">Show Selector</button>
+    <button class="copy-btn" id="toggleCodeBtn">Show Code</button>
   </div>
 
   <script src="storage.js"></script>
