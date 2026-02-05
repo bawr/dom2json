@@ -3,7 +3,11 @@
   "name": "DOM to JSON Selector",
   "version": "1.0",
   "description": "Select DOM elements and generate CSS selectors and JSON extraction code",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "background": {
     "service_worker": "background.js"
   },

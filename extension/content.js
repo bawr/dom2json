@@ -26,6 +26,13 @@
         sendResponse({ success: true });
       } else if (msg.action === 'getLastResult') {
         sendResponse({ result: lastResult });
+      } else if (msg.action === 'runSavedSelector') {
+        try {
+          const matched = document.querySelectorAll(msg.selector);
+          sendResponse({ matchedCount: matched.length });
+        } catch (e) {
+          sendResponse({ matchedCount: 0 });
+        }
       } else if (msg.action === 'clearSelection') {
         clearSelection();
         sendResponse({ success: true });
@@ -86,12 +93,21 @@
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('click', preventClick, true);
 
-    // Auto-generate selector and update badge
+    // Auto-generate selector, save to storage, and update badge
     if (selectedElements.length > 0) {
       lastResult = generateCommonSelector();
       chrome.runtime.sendMessage({
         action: 'updateBadge',
         text: String(lastResult.matchedCount)
+      });
+      chrome.storage.local.get('savedSelectors', (data) => {
+        const all = data.savedSelectors || {};
+        all[window.location.href] = {
+          selector: lastResult.selector,
+          extractionCode: lastResult.extractionCode,
+          savedAt: Date.now()
+        };
+        chrome.storage.local.set({ savedSelectors: all });
       });
     }
   }

@@ -35,7 +35,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Generate selector
   generateBtn.addEventListener('click', async () => {
-    const result = await sendMessage('generateSelector');
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const result = await chrome.tabs.sendMessage(tab.id, { action: 'generateSelector' });
 
     if (result.error) {
       alert(result.error);
@@ -52,6 +53,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Show matched count on extension icon badge
     chrome.action.setBadgeText({ text: String(result.matchedCount) });
     chrome.action.setBadgeBackgroundColor({ color: '#ff6600' });
+
+    // Save selector for this URL
+    await saveSelector(tab.url, {
+      selector: result.selector,
+      extractionCode: result.extractionCode
+    });
   });
 
   // Expose to console
@@ -62,7 +69,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Clear selection
   clearBtn.addEventListener('click', async () => {
-    await sendMessage('clearSelection');
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await chrome.tabs.sendMessage(tab.id, { action: 'clearSelection' });
+    await deleteSelector(tab.url);
     updateCount();
     selectorSection.classList.remove('visible');
     codeSection.classList.remove('visible');
@@ -82,23 +91,32 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Show pre-generated result if available
-  async function loadLastResult() {
+  // Load saved selector for current URL (if any) and get live match count
+  async function loadSavedSelector() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const saved = await getSavedSelector(tab.url);
+    if (!saved) return;
+
+    selectorOutput.textContent = saved.selector;
+    codeOutput.textContent = saved.extractionCode;
+    selectorSection.classList.add('visible');
+    codeSection.classList.add('visible');
+
     try {
-      const { result } = await chrome.tabs.sendMessage(tab.id, { action: 'getLastResult' });
-      if (result && !result.error) {
-        selectorOutput.textContent = result.selector;
-        matchCount.textContent = result.matchedCount;
-        codeOutput.textContent = result.extractionCode;
-        selectorSection.classList.add('visible');
-        codeSection.classList.add('visible');
-      }
-    } catch (e) { /* no result yet */ }
+      const live = await chrome.tabs.sendMessage(tab.id, {
+        action: 'runSavedSelector',
+        selector: saved.selector
+      });
+      matchCount.textContent = live.matchedCount;
+      chrome.action.setBadgeText({ text: String(live.matchedCount) });
+      chrome.action.setBadgeBackgroundColor({ color: '#ff6600' });
+    } catch (e) {
+      matchCount.textContent = '?';
+    }
   }
 
   // Update count on load and periodically
   updateCount();
-  loadLastResult();
+  loadSavedSelector();
   setInterval(updateCount, 1000);
 });
