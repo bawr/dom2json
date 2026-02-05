@@ -70,6 +70,7 @@ async function clearExtractedData() {
 
 const DEFAULT_VIEW_SETTINGS = {
   showText: true,
+  showTitle: false,
   showLink: true,
   showImage: false,
   previewImages: false,

@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     skipDuplicates: document.getElementById('skipDuplicates'),
     stripParams: document.getElementById('stripParams'),
     showText: document.getElementById('colText'),
+    showTitle: document.getElementById('colTitle'),
     showLink: document.getElementById('colLink'),
     showImage: document.getElementById('colImage'),
     previewImages: document.getElementById('colPreview'),
@@ -24,6 +25,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   toggles.skipDuplicates.checked = settings.skipDuplicates;
   toggles.stripParams.checked = settings.stripParams;
   toggles.showText.checked = settings.showText;
+  toggles.showTitle.checked = settings.showTitle;
   toggles.showLink.checked = settings.showLink;
   toggles.showImage.checked = settings.showImage;
   toggles.previewImages.checked = settings.previewImages;
@@ -36,6 +38,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       skipDuplicates: toggles.skipDuplicates.checked,
       stripParams: toggles.stripParams.checked,
       showText: toggles.showText.checked,
+      showTitle: toggles.showTitle.checked,
       showLink: toggles.showLink.checked,
       showImage: toggles.showImage.checked,
       previewImages: toggles.previewImages.checked,
@@ -118,6 +121,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Build header
     const headTr = document.createElement('tr');
     if (toggles.showText.checked) headTr.appendChild(th('Text'));
+    if (toggles.showTitle.checked) headTr.appendChild(th('Title'));
     if (toggles.showLink.checked) headTr.appendChild(th('Link'));
     if (toggles.showImage.checked) headTr.appendChild(th('Image'));
     if (toggles.showSource.checked) headTr.appendChild(th('Source'));
@@ -134,6 +138,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         td.className = 'text-cell';
         td.textContent = item.text || '';
         td.title = item.text || '';
+        tr.appendChild(td);
+      }
+
+      if (toggles.showTitle.checked) {
+        const td = document.createElement('td');
+        td.className = 'text-cell';
+        td.textContent = item.title || '';
+        td.title = item.title || '';
         tr.appendChild(td);
       }
 
@@ -163,14 +175,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             img.alt = item.alt || '';
             img.loading = 'lazy';
             td.appendChild(img);
+          } else {
+            const a = document.createElement('a');
+            a.href = src;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = src;
+            a.title = item.image;
+            td.appendChild(a);
           }
-          const a = document.createElement('a');
-          a.href = src;
-          a.target = '_blank';
-          a.rel = 'noopener';
-          a.textContent = src;
-          a.title = item.image;
-          td.appendChild(a);
         }
         tr.appendChild(td);
       }
