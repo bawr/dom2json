@@ -65,3 +65,25 @@ async function deleteExtractedItem(id) {
 async function clearExtractedData() {
   await chrome.storage.local.remove('extractedData');
 }
+
+// --- View settings helpers ---
+
+const DEFAULT_VIEW_SETTINGS = {
+  showText: true,
+  showLink: true,
+  showImage: false,
+  previewImages: false,
+  showSource: true,
+  showDate: true,
+  skipDuplicates: false,
+  stripParams: false
+};
+
+async function getViewSettings() {
+  const data = await chrome.storage.local.get('extractedViewSettings');
+  return { ...DEFAULT_VIEW_SETTINGS, ...data.extractedViewSettings };
+}
+
+async function saveViewSettings(settings) {
+  await chrome.storage.local.set({ extractedViewSettings: settings });
+}

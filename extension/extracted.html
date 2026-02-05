@@ -17,11 +17,17 @@
       margin-bottom: 20px;
     }
     .toolbar {
+      margin-bottom: 15px;
+    }
+    .toolbar-row {
       display: flex;
       gap: 15px;
       align-items: center;
       flex-wrap: wrap;
-      margin-bottom: 15px;
+      margin-bottom: 10px;
+    }
+    .toolbar-row:last-child {
+      margin-bottom: 0;
     }
     .toolbar label {
       color: #aaa;
@@ -30,6 +36,7 @@
       align-items: center;
       gap: 5px;
       cursor: pointer;
+      user-select: none;
     }
     .toolbar select {
       background: #2d2d4a;
@@ -42,6 +49,17 @@
     }
     .toolbar input[type="checkbox"] {
       accent-color: #00ff88;
+    }
+    .toolbar-section {
+      color: #666;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-right: 2px;
+    }
+    .toolbar-sep {
+      border-left: 1px solid #3d3d5c;
+      height: 20px;
     }
     .toolbar-right {
       margin-left: auto;
@@ -115,11 +133,17 @@
       font-size: 12px;
       font-family: 'Monaco', 'Consolas', monospace;
     }
-    .col-image {
-      display: none;
+    .image-cell img {
+      max-width: 120px;
+      max-height: 80px;
+      border-radius: 3px;
+      display: block;
+      margin-top: 4px;
     }
-    .show-images .col-image {
-      display: table-cell;
+    .date-cell {
+      color: #888;
+      font-size: 12px;
+      white-space: nowrap;
     }
     .btn-delete {
       background: #ff4757;
@@ -139,23 +163,35 @@
   <h1>DOM to JSON - Extracted Data</h1>
 
   <div class="toolbar">
-    <label>
-      URL:
-      <select id="urlFilter">
-        <option value="">All</option>
-      </select>
-    </label>
-    <label>
-      <input type="checkbox" id="skipDuplicates">
-      Skip duplicates
-    </label>
-    <label>
-      <input type="checkbox" id="showImages">
-      Show images
-    </label>
-    <div class="toolbar-right">
-      <span class="entry-count" id="entryCount"></span>
-      <button class="btn-clear-all" id="clearAllBtn">Clear All</button>
+    <div class="toolbar-row">
+      <label>
+        URL:
+        <select id="urlFilter">
+          <option value="">All</option>
+        </select>
+      </label>
+      <div class="toolbar-sep"></div>
+      <label>
+        <input type="checkbox" id="skipDuplicates">
+        Skip duplicates
+      </label>
+      <label>
+        <input type="checkbox" id="stripParams">
+        Strip URL params
+      </label>
+      <div class="toolbar-right">
+        <span class="entry-count" id="entryCount"></span>
+        <button class="btn-clear-all" id="clearAllBtn">Clear All</button>
+      </div>
+    </div>
+    <div class="toolbar-row">
+      <span class="toolbar-section">Columns:</span>
+      <label><input type="checkbox" id="colText" checked> Text</label>
+      <label><input type="checkbox" id="colLink" checked> Link</label>
+      <label><input type="checkbox" id="colImage"> Image</label>
+      <label><input type="checkbox" id="colPreview"> Preview images</label>
+      <label><input type="checkbox" id="colSource" checked> Source</label>
+      <label><input type="checkbox" id="colDate" checked> Date</label>
     </div>
   </div>
 
@@ -164,15 +200,7 @@
   </div>
 
   <table id="dataTable" style="display:none;">
-    <thead>
-      <tr>
-        <th>Text</th>
-        <th>Link</th>
-        <th class="col-image">Image</th>
-        <th>Source</th>
-        <th></th>
-      </tr>
-    </thead>
+    <thead id="tableHead"></thead>
     <tbody id="tableBody"></tbody>
   </table>
 
