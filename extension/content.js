@@ -7,6 +7,7 @@
   let selectedElements = [];
   let overlay = null;
   let statusBox = null;
+  let lastResult = null;
 
   // Initialize
   function init() {
@@ -23,6 +24,8 @@
       } else if (msg.action === 'exposeToConsole') {
         exposeToConsole();
         sendResponse({ success: true });
+      } else if (msg.action === 'getLastResult') {
+        sendResponse({ result: lastResult });
       } else if (msg.action === 'clearSelection') {
         clearSelection();
         sendResponse({ success: true });
@@ -82,6 +85,15 @@
     document.removeEventListener('mousemove', onMouseMove, true);
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('click', preventClick, true);
+
+    // Auto-generate selector and update badge
+    if (selectedElements.length > 0) {
+      lastResult = generateCommonSelector();
+      chrome.runtime.sendMessage({
+        action: 'updateBadge',
+        text: String(lastResult.matchedCount)
+      });
+    }
   }
 
   function preventClick(e) {
@@ -181,6 +193,8 @@
       el.classList.remove('dom2json-selected');
     });
     selectedElements = [];
+    lastResult = null;
+    chrome.runtime.sendMessage({ action: 'updateBadge', text: '' });
   }
 
   // Generate a common CSS selector for all selected elements

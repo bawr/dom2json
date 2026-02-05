@@ -4,6 +4,9 @@
   "version": "1.0",
   "description": "Select DOM elements and generate CSS selectors and JSON extraction code",
   "permissions": ["activeTab", "scripting"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {

@@ -82,7 +82,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Show pre-generated result if available
+  async function loadLastResult() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    try {
+      const { result } = await chrome.tabs.sendMessage(tab.id, { action: 'getLastResult' });
+      if (result && !result.error) {
+        selectorOutput.textContent = result.selector;
+        matchCount.textContent = result.matchedCount;
+        codeOutput.textContent = result.extractionCode;
+        selectorSection.classList.add('visible');
+        codeSection.classList.add('visible');
+      }
+    } catch (e) { /* no result yet */ }
+  }
+
   // Update count on load and periodically
   updateCount();
+  loadLastResult();
   setInterval(updateCount, 1000);
 });
