@@ -33,6 +33,20 @@
         } catch (e) {
           sendResponse({ matchedCount: 0 });
         }
+      } else if (msg.action === 'runExtraction') {
+        try {
+          const els = document.querySelectorAll(msg.selector);
+          const data = Array.from(els).map(el => ({
+            text: el.textContent?.trim() || null,
+            link: el.querySelector('a')?.href || el.closest('a')?.href || null,
+            image: el.querySelector('img')?.src || null,
+            title: el.querySelector('[title]')?.title || el.title || null,
+            alt: el.querySelector('img')?.alt || null
+          }));
+          sendResponse({ data });
+        } catch (e) {
+          sendResponse({ data: [] });
+        }
       } else if (msg.action === 'clearSelection') {
         clearSelection();
         sendResponse({ success: true });

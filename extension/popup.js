@@ -9,6 +9,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const selectorOutput = document.getElementById('selectorOutput');
   const codeOutput = document.getElementById('codeOutput');
   const matchCount = document.getElementById('matchCount');
+  const extractBtn = document.getElementById('extractBtn');
+  const extractStatus = document.getElementById('extractStatus');
+  const viewExtractedBtn = document.getElementById('viewExtractedBtn');
 
   // Get current tab and update count
   async function updateCount() {
@@ -89,6 +92,38 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.textContent = 'Copied!';
       setTimeout(() => btn.textContent = 'Copy', 1500);
     });
+  });
+
+  // Extract data using current selector
+  extractBtn.addEventListener('click', async () => {
+    const selector = selectorOutput.textContent;
+    if (!selector) return;
+
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    extractBtn.disabled = true;
+    extractBtn.textContent = 'Extracting...';
+
+    try {
+      const result = await chrome.tabs.sendMessage(tab.id, {
+        action: 'runExtraction',
+        selector
+      });
+      const { total, added } = await addExtractedData(tab.url, result.data);
+      extractStatus.textContent = `Extracted ${total} items (${added} new)`;
+      extractStatus.style.display = 'block';
+    } catch (e) {
+      extractStatus.textContent = 'Extraction failed';
+      extractStatus.style.display = 'block';
+    }
+
+    extractBtn.disabled = false;
+    extractBtn.textContent = 'Extract Data';
+  });
+
+  // Open extracted data viewer
+  viewExtractedBtn.addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('extracted.html') });
+    window.close();
   });
 
   // Load saved selector for current URL (if any) and get live match count
