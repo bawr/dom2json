@@ -48,6 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     selectorSection.classList.add('visible');
     codeSection.classList.add('visible');
+
+    // Show matched count on extension icon badge
+    chrome.action.setBadgeText({ text: String(result.matchedCount) });
+    chrome.action.setBadgeBackgroundColor({ color: '#ff6600' });
   });
 
   // Expose to console
@@ -62,6 +66,9 @@ document.addEventListener('DOMContentLoaded', () => {
     updateCount();
     selectorSection.classList.remove('visible');
     codeSection.classList.remove('visible');
+
+    // Clear the badge
+    chrome.action.setBadgeText({ text: '' });
   });
 
   // Copy buttons
