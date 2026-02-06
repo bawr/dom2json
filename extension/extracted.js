@@ -115,28 +115,60 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // Group exact URLs under wildcard patterns from saved selectors
+  async function buildUrlGroups(urls) {
+    const selectors = await getAllSavedSelectors();
+    const patterns = Object.keys(selectors).filter(k => k.includes('*'));
+    const groups = new Map(); // pattern/url → Set<exact urls>
+
+    for (const url of urls) {
+      let matched = false;
+      for (const pat of patterns) {
+        if (urlPatternToRegex(pat).test(url)) {
+          if (!groups.has(pat)) groups.set(pat, new Set());
+          groups.get(pat).add(url);
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        groups.set(url, new Set([url]));
+      }
+    }
+    return groups;
+  }
+
   async function render() {
     let all = await getAllExtractedData();
 
     // Re-load settings to stay in sync
     settings = await getViewSettings();
 
+    // Build URL groups (wildcard patterns absorb matching exact URLs)
+    const exactUrls = [...new Set(all.map(e => e.url))];
+    const urlGroups = await buildUrlGroups(exactUrls);
+
     // Populate URL filter (preserve selection)
     const currentFilter = urlFilter.value;
-    const urls = [...new Set(all.map(e => e.url))];
     urlFilter.innerHTML = '<option value="">All</option>';
-    for (const url of urls) {
+    for (const [key, urls] of urlGroups) {
       const opt = document.createElement('option');
-      opt.value = url;
-      opt.textContent = url;
-      opt.title = url;
-      if (url === currentFilter) opt.selected = true;
+      opt.value = key;
+      const label = key.includes('*') ? key + ` (${urls.size} pages)` : key;
+      opt.textContent = label;
+      opt.title = key;
+      if (key === currentFilter) opt.selected = true;
       urlFilter.appendChild(opt);
     }
 
     // Apply URL filter
     if (urlFilter.value) {
-      all = all.filter(e => e.url === urlFilter.value);
+      const matchedUrls = urlGroups.get(urlFilter.value);
+      if (matchedUrls) {
+        all = all.filter(e => matchedUrls.has(e.url));
+      } else {
+        all = all.filter(e => e.url === urlFilter.value);
+      }
     }
 
     // Apply dedup: keep most recent per content key
