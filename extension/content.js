@@ -318,11 +318,67 @@
       childSelections.set(parentDataItem, children);
       currentElement.classList.add('dom2json-child-selected');
       updateStatus();
+    } else if (key === 'g') {
+      // Find nearest <img> and add it as a field
+      e.preventDefault();
+      if (!currentElement) return;
+
+      const parentDataItem = findParentDataItem(currentElement) ||
+        (selectedElements.includes(currentElement) ? currentElement : null);
+      if (!parentDataItem) return;
+
+      const img = findNearestImg(currentElement, parentDataItem);
+      if (!img) return;
+
+      const children = childSelections.get(parentDataItem) || [];
+      if (children.some(c => c.element === img)) return;
+
+      const isDirectChild = img.parentElement === parentDataItem;
+      const srcName = autoNameField(img, children, 'image_url');
+      children.push({ element: img, name: srcName, extract: 'src' });
+      const altName = autoNameField(img, children, 'image_alt');
+      children.push({ element: img, name: altName, extract: 'alt' });
+
+      childSelections.set(parentDataItem, children);
+      img.classList.add('dom2json-child-selected');
+      updateStatus();
     } else if (key === 'q') {
       // Exit selection mode
       e.preventDefault();
       stopSelectionMode();
     }
+  }
+
+  // Find nearest <img> relative to el, staying within the boundary of a D-parent
+  function findNearestImg(el, boundary) {
+    // 1. Check self
+    if (el.tagName.toLowerCase() === 'img') return el;
+    // 2. Check descendants
+    const descendant = el.querySelector('img');
+    if (descendant) return descendant;
+    // 3. Walk up toward boundary, checking siblings at each level
+    let current = el;
+    while (current && current !== boundary) {
+      // Check previous siblings
+      let sib = current.previousElementSibling;
+      while (sib) {
+        if (sib.tagName.toLowerCase() === 'img') return sib;
+        const inner = sib.querySelector('img');
+        if (inner) return inner;
+        sib = sib.previousElementSibling;
+      }
+      // Check next siblings
+      sib = current.nextElementSibling;
+      while (sib) {
+        if (sib.tagName.toLowerCase() === 'img') return sib;
+        const inner = sib.querySelector('img');
+        if (inner) return inner;
+        sib = sib.nextElementSibling;
+      }
+      current = current.parentElement;
+    }
+    // 4. Last resort: anywhere inside the boundary
+    return boundary.querySelector('img');
   }
 
   // Find nearest D-selected ancestor of an element
@@ -587,6 +643,7 @@
       <div>Data items: ${selectedElements.length} | Fields: ${fieldCount}</div>
       <hr style="border-color:#555;margin:5px 0">
       <div><kbd>D</kbd> select item <kbd>E</kbd> select field</div>
+      <div><kbd>G</kbd> grab nearest image</div>
       <div><kbd>W</kbd> broader <kbd>S</kbd> narrower</div>
       <div><kbd>Q</kbd> exit</div>
     `;
