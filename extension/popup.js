@@ -4,8 +4,10 @@ function formatExtractType(extract) {
     case 'src': return '→ src';
     case 'value': return '→ value';
     case 'querySelector_a_href': return '→ child a.href';
+    case 'alt': return '→ alt';
     case 'querySelector_a_text': return '→ child a.text';
     case 'querySelector_img_src': return '→ child img.src';
+    case 'querySelector_img_alt': return '→ child img.alt';
     default: return '→ text';
   }
 }

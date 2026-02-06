@@ -115,10 +115,14 @@
         return el.value || null;
       case 'querySelector_a_href':
         return el.querySelector('a')?.href || null;
+      case 'alt':
+        return el.alt || null;
       case 'querySelector_a_text':
         return el.querySelector('a')?.textContent?.trim() || null;
       case 'querySelector_img_src':
         return el.querySelector('img')?.src || null;
+      case 'querySelector_img_alt':
+        return el.querySelector('img')?.alt || null;
       default:
         return el.textContent?.trim() || null;
     }
@@ -274,7 +278,10 @@
       if (children.some(c => c.element === currentElement)) return;
 
       const tag = currentElement.tagName.toLowerCase();
-      if (isLinkElement(currentElement)) {
+      const isLink = isLinkElement(currentElement);
+      const isImage = isImageElement(currentElement);
+
+      if (isLink) {
         // Links produce two fields: URL and text
         const isDirectA = tag === 'a';
         const urlName = autoNameField(currentElement, children, 'link_url');
@@ -288,6 +295,21 @@
           element: currentElement,
           name: textName,
           extract: isDirectA ? 'textContent' : 'querySelector_a_text'
+        });
+      } else if (isImage) {
+        // Images produce two fields: src and alt
+        const isDirectImg = tag === 'img';
+        const srcName = autoNameField(currentElement, children, 'image_url');
+        children.push({
+          element: currentElement,
+          name: srcName,
+          extract: isDirectImg ? 'src' : 'querySelector_img_src'
+        });
+        const altName = autoNameField(currentElement, children, 'image_alt');
+        children.push({
+          element: currentElement,
+          name: altName,
+          extract: isDirectImg ? 'alt' : 'querySelector_img_alt'
         });
       } else {
         const name = autoNameField(currentElement, children);
@@ -355,6 +377,13 @@
     const tag = el.tagName.toLowerCase();
     if (tag === 'a') return true;
     return el.querySelectorAll('a').length === 1;
+  }
+
+  // Check if an element is or contains an image
+  function isImageElement(el) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'img') return true;
+    return el.querySelectorAll('img').length >= 1;
   }
 
   // Get extraction type for an element
@@ -517,8 +546,10 @@
       case 'src': return 'src';
       case 'value': return 'value';
       case 'querySelector_a_href': return 'child a.href';
+      case 'alt': return 'alt';
       case 'querySelector_a_text': return 'child a.text';
       case 'querySelector_img_src': return 'child img.src';
+      case 'querySelector_img_alt': return 'child img.alt';
       default: return 'text';
     }
   }
@@ -742,12 +773,16 @@
             return `  ${f.name}: ${selPart}?.src || null`;
           case 'value':
             return `  ${f.name}: ${selPart}?.value || null`;
+          case 'alt':
+            return `  ${f.name}: ${selPart}?.alt || null`;
           case 'querySelector_a_href':
             return `  ${f.name}: ${selPart}?.querySelector('a')?.href || null`;
           case 'querySelector_a_text':
             return `  ${f.name}: ${selPart}?.querySelector('a')?.textContent?.trim() || null`;
           case 'querySelector_img_src':
             return `  ${f.name}: ${selPart}?.querySelector('img')?.src || null`;
+          case 'querySelector_img_alt':
+            return `  ${f.name}: ${selPart}?.querySelector('img')?.alt || null`;
           default:
             return `  ${f.name}: ${selPart}?.textContent?.trim() || null`;
         }
