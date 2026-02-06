@@ -251,12 +251,14 @@ document.addEventListener('DOMContentLoaded', () => {
     extractBtn.disabled = true;
     extractBtn.textContent = 'Extracting...';
 
-    // Read current field names from editor inputs
-    const fields = currentFields.map(f => ({
-      name: f.name,
-      relativeSelector: f.relativeSelector,
-      extract: f.extract
-    }));
+    // Read current field names from editor inputs; skip empty names
+    const fields = currentFields
+      .filter(f => f.name.trim() !== '')
+      .map(f => ({
+        name: f.name.trim(),
+        relativeSelector: f.relativeSelector,
+        extract: f.extract
+      }));
 
     try {
       const result = await chrome.tabs.sendMessage(tab.id, {
