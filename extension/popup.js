@@ -16,9 +16,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const detailToggles = document.getElementById('detailToggles');
   const toggleSelectorBtn = document.getElementById('toggleSelectorBtn');
   const toggleCodeBtn = document.getElementById('toggleCodeBtn');
+  const fieldsSection = document.getElementById('fieldsSection');
+  const fieldsList = document.getElementById('fieldsList');
 
   // Track whether a selector is loaded (generated or from storage)
   let hasSelector = false;
+  let currentFields = [];  // [{name, relativeSelector, extract}]
 
   function showSelectorReady() {
     hasSelector = true;
@@ -36,6 +39,46 @@ document.addEventListener('DOMContentLoaded', () => {
     codeSection.classList.remove('visible');
     toggleSelectorBtn.textContent = 'Show Selector';
     toggleCodeBtn.textContent = 'Show Code';
+    hideFieldsSection();
+  }
+
+  function showFieldsSection(fields) {
+    currentFields = fields || [];
+    if (currentFields.length === 0) {
+      fieldsSection.style.display = 'none';
+      return;
+    }
+
+    fieldsSection.style.display = 'block';
+    fieldsList.innerHTML = '';
+    for (let i = 0; i < currentFields.length; i++) {
+      const f = currentFields[i];
+      const row = document.createElement('div');
+      row.className = 'field-row';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = f.name;
+      input.dataset.index = i;
+      input.addEventListener('input', (e) => {
+        currentFields[e.target.dataset.index].name = e.target.value;
+      });
+
+      const info = document.createElement('span');
+      info.className = 'field-info';
+      info.textContent = `${f.extract}`;
+      info.title = f.relativeSelector || '(root)';
+
+      row.appendChild(input);
+      row.appendChild(info);
+      fieldsList.appendChild(row);
+    }
+  }
+
+  function hideFieldsSection() {
+    fieldsSection.style.display = 'none';
+    fieldsList.innerHTML = '';
+    currentFields = [];
   }
 
   // Get current tab and update count
@@ -75,12 +118,14 @@ document.addEventListener('DOMContentLoaded', () => {
     matchCount.textContent = result.matchedCount;
     codeOutput.textContent = result.extractionCode;
     showSelectorReady();
+    showFieldsSection(result.fields);
 
     chrome.action.setBadgeText({ text: String(result.matchedCount) });
     chrome.action.setBadgeBackgroundColor({ color: '#ff6600' });
 
     await saveSelector(tab.url, {
       selector: result.selector,
+      fields: result.fields || [],
       extractionCode: result.extractionCode
     });
   });
@@ -133,10 +178,18 @@ document.addEventListener('DOMContentLoaded', () => {
     extractBtn.disabled = true;
     extractBtn.textContent = 'Extracting...';
 
+    // Read current field names from editor inputs
+    const fields = currentFields.map(f => ({
+      name: f.name,
+      relativeSelector: f.relativeSelector,
+      extract: f.extract
+    }));
+
     try {
       const result = await chrome.tabs.sendMessage(tab.id, {
         action: 'runExtraction',
-        selector
+        selector,
+        fields
       });
       const { total, added } = await addExtractedData(tab.url, result.data);
       extractStatus.textContent = `Extracted ${total} items (${added} new)`;
@@ -165,6 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
     selectorOutput.textContent = saved.selector;
     codeOutput.textContent = saved.extractionCode;
     showSelectorReady();
+    showFieldsSection(saved.fields || []);
 
     try {
       const live = await chrome.tabs.sendMessage(tab.id, {

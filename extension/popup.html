@@ -135,6 +135,30 @@
       margin-top: 5px;
       text-align: center;
     }
+    .field-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .field-row input {
+      background: #0d0d1a;
+      border: 1px solid #3d3d5c;
+      color: #eee;
+      padding: 3px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      width: 80px;
+      font-family: monospace;
+    }
+    .field-row .field-info {
+      color: #888;
+      font-size: 10px;
+      font-family: monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -153,10 +177,16 @@
   <button class="btn btn-danger" id="clearBtn">Clear Selection</button>
   <div id="extractStatus"></div>
 
+  <div id="fieldsSection" style="display:none;margin-top:10px;">
+    <div class="output-label" style="margin-bottom:6px;">Fields</div>
+    <div id="fieldsList"></div>
+  </div>
+
   <div class="info">
+    <span class="kbd">D</span> select item
+    <span class="kbd">E</span> select field
     <span class="kbd">W</span> broader
     <span class="kbd">S</span> narrower
-    <span class="kbd">E</span> select
     <span class="kbd">Q</span> exit
   </div>
 

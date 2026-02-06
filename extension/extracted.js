@@ -6,52 +6,56 @@ document.addEventListener('DOMContentLoaded', async () => {
   const entryCount = document.getElementById('entryCount');
   const clearAllBtn = document.getElementById('clearAllBtn');
   const urlFilter = document.getElementById('urlFilter');
+  const fieldTogglesContainer = document.getElementById('fieldToggles');
+  const colPreview = document.getElementById('colPreview');
+  const colSource = document.getElementById('colSource');
+  const colDate = document.getElementById('colDate');
+  const skipDuplicates = document.getElementById('skipDuplicates');
+  const stripParams = document.getElementById('stripParams');
 
-  // Toggle elements
-  const toggles = {
-    skipDuplicates: document.getElementById('skipDuplicates'),
-    stripParams: document.getElementById('stripParams'),
-    showText: document.getElementById('colText'),
-    showTitle: document.getElementById('colTitle'),
-    showLink: document.getElementById('colLink'),
-    showImage: document.getElementById('colImage'),
-    previewImages: document.getElementById('colPreview'),
-    showSource: document.getElementById('colSource'),
-    showDate: document.getElementById('colDate')
-  };
+  // Meta fields excluded from data columns
+  const META_FIELDS = new Set(['id', 'url', 'extractedAt']);
 
-  // Load persisted settings
-  const settings = await getViewSettings();
-  toggles.skipDuplicates.checked = settings.skipDuplicates;
-  toggles.stripParams.checked = settings.stripParams;
-  toggles.showText.checked = settings.showText;
-  toggles.showTitle.checked = settings.showTitle;
-  toggles.showLink.checked = settings.showLink;
-  toggles.showImage.checked = settings.showImage;
-  toggles.previewImages.checked = settings.previewImages;
-  toggles.showSource.checked = settings.showSource;
-  toggles.showDate.checked = settings.showDate;
+  let settings = await getViewSettings();
+  skipDuplicates.checked = settings.skipDuplicates;
+  stripParams.checked = settings.stripParams;
+  colPreview.checked = settings.previewImages;
+  colSource.checked = settings.showSource;
+  colDate.checked = settings.showDate;
 
-  // Save settings and re-render on any toggle change
-  async function onToggleChange() {
+  // Dynamic field names discovered from data
+  let allFieldNames = [];
+  // Generated toggle checkboxes
+  let fieldCheckboxes = {};
+
+  async function persistSettings() {
+    const fieldVisibility = {};
+    for (const name of allFieldNames) {
+      if (fieldCheckboxes[name]) {
+        fieldVisibility[name] = fieldCheckboxes[name].checked;
+      }
+    }
     const current = {
-      skipDuplicates: toggles.skipDuplicates.checked,
-      stripParams: toggles.stripParams.checked,
-      showText: toggles.showText.checked,
-      showTitle: toggles.showTitle.checked,
-      showLink: toggles.showLink.checked,
-      showImage: toggles.showImage.checked,
-      previewImages: toggles.previewImages.checked,
-      showSource: toggles.showSource.checked,
-      showDate: toggles.showDate.checked
+      skipDuplicates: skipDuplicates.checked,
+      stripParams: stripParams.checked,
+      fieldVisibility,
+      previewImages: colPreview.checked,
+      showSource: colSource.checked,
+      showDate: colDate.checked
     };
     await saveViewSettings(current);
+  }
+
+  function onToggleChange() {
+    persistSettings();
     render();
   }
 
-  for (const el of Object.values(toggles)) {
-    el.addEventListener('change', onToggleChange);
-  }
+  skipDuplicates.addEventListener('change', onToggleChange);
+  stripParams.addEventListener('change', onToggleChange);
+  colPreview.addEventListener('change', onToggleChange);
+  colSource.addEventListener('change', onToggleChange);
+  colDate.addEventListener('change', onToggleChange);
   urlFilter.addEventListener('change', render);
 
   function stripUrlParams(url) {
@@ -65,11 +69,57 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function displayUrl(url) {
-    return toggles.stripParams.checked ? stripUrlParams(url) : url;
+    return stripParams.checked ? stripUrlParams(url) : url;
+  }
+
+  function looksLikeUrl(val) {
+    if (typeof val !== 'string') return false;
+    return /^https?:\/\//i.test(val);
+  }
+
+  function looksLikeImageUrl(val) {
+    if (!looksLikeUrl(val)) return false;
+    return /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)(\?|$)/i.test(val);
+  }
+
+  // Discover all unique field names from data (excluding meta fields)
+  function discoverFields(data) {
+    const names = new Set();
+    for (const item of data) {
+      for (const key of Object.keys(item)) {
+        if (!META_FIELDS.has(key)) names.add(key);
+      }
+    }
+    return [...names];
+  }
+
+  // Build dynamic toggle checkboxes for discovered fields
+  function buildFieldToggles(fieldNames) {
+    allFieldNames = fieldNames;
+    fieldCheckboxes = {};
+    fieldTogglesContainer.innerHTML = '';
+    const visibility = settings.fieldVisibility || {};
+
+    for (const name of fieldNames) {
+      const label = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      // Default to visible if not in saved settings
+      cb.checked = visibility[name] !== undefined ? visibility[name] : true;
+      cb.addEventListener('change', onToggleChange);
+      fieldCheckboxes[name] = cb;
+
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(' ' + name));
+      fieldTogglesContainer.appendChild(label);
+    }
   }
 
   async function render() {
     let all = await getAllExtractedData();
+
+    // Re-load settings to stay in sync
+    settings = await getViewSettings();
 
     // Populate URL filter (preserve selection)
     const currentFilter = urlFilter.value;
@@ -89,11 +139,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       all = all.filter(e => e.url === urlFilter.value);
     }
 
-    // Apply dedup: keep most recent per text key, show latest date
-    if (toggles.skipDuplicates.checked) {
+    // Apply dedup: keep most recent per content key
+    if (skipDuplicates.checked) {
       const groups = new Map();
       for (const item of all) {
-        const key = item.text || '';
+        // Build key from all non-meta fields
+        const keyObj = {};
+        for (const key of Object.keys(item)) {
+          if (!META_FIELDS.has(key)) keyObj[key] = item[key];
+        }
+        const key = JSON.stringify(keyObj);
         const existing = groups.get(key);
         if (!existing || (item.extractedAt || 0) > (existing.extractedAt || 0)) {
           groups.set(key, item);
@@ -101,6 +156,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       all = [...groups.values()];
     }
+
+    // Discover fields and build toggles
+    const fieldNames = discoverFields(all);
+    buildFieldToggles(fieldNames);
 
     tableHead.innerHTML = '';
     tableBody.innerHTML = '';
@@ -118,14 +177,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     clearAllBtn.style.display = 'inline-block';
     entryCount.textContent = `${all.length} item(s)`;
 
+    // Determine visible fields
+    const visibleFields = fieldNames.filter(name =>
+      fieldCheckboxes[name] && fieldCheckboxes[name].checked
+    );
+
     // Build header
     const headTr = document.createElement('tr');
-    if (toggles.showText.checked) headTr.appendChild(th('Text'));
-    if (toggles.showTitle.checked) headTr.appendChild(th('Title'));
-    if (toggles.showLink.checked) headTr.appendChild(th('Link'));
-    if (toggles.showImage.checked) headTr.appendChild(th('Image'));
-    if (toggles.showSource.checked) headTr.appendChild(th('Source'));
-    if (toggles.showDate.checked) headTr.appendChild(th('Date'));
+    for (const name of visibleFields) {
+      headTr.appendChild(th(name));
+    }
+    if (colSource.checked) headTr.appendChild(th('Source'));
+    if (colDate.checked) headTr.appendChild(th('Date'));
     headTr.appendChild(th(''));
     tableHead.appendChild(headTr);
 
@@ -133,62 +196,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     for (const item of all) {
       const tr = document.createElement('tr');
 
-      if (toggles.showText.checked) {
+      for (const name of visibleFields) {
         const td = document.createElement('td');
-        td.className = 'text-cell';
-        td.textContent = item.text || '';
-        td.title = item.text || '';
-        tr.appendChild(td);
-      }
+        const val = item[name];
 
-      if (toggles.showTitle.checked) {
-        const td = document.createElement('td');
-        td.className = 'text-cell';
-        td.textContent = item.title || '';
-        td.title = item.title || '';
-        tr.appendChild(td);
-      }
-
-      if (toggles.showLink.checked) {
-        const td = document.createElement('td');
-        if (item.link) {
+        if (val && looksLikeImageUrl(val) && colPreview.checked) {
+          td.className = 'image-cell';
+          const img = document.createElement('img');
+          img.src = displayUrl(val);
+          img.alt = '';
+          img.loading = 'lazy';
+          td.appendChild(img);
+        } else if (val && looksLikeUrl(val)) {
           const a = document.createElement('a');
-          const href = displayUrl(item.link);
+          const href = displayUrl(val);
           a.href = href;
           a.target = '_blank';
           a.rel = 'noopener';
           a.textContent = href;
-          a.title = item.link;
+          a.title = val;
           td.appendChild(a);
+        } else {
+          td.className = 'text-cell';
+          td.textContent = val || '';
+          td.title = val || '';
         }
+
         tr.appendChild(td);
       }
 
-      if (toggles.showImage.checked) {
-        const td = document.createElement('td');
-        td.className = 'image-cell';
-        if (item.image) {
-          const src = displayUrl(item.image);
-          if (toggles.previewImages.checked) {
-            const img = document.createElement('img');
-            img.src = src;
-            img.alt = item.alt || '';
-            img.loading = 'lazy';
-            td.appendChild(img);
-          } else {
-            const a = document.createElement('a');
-            a.href = src;
-            a.target = '_blank';
-            a.rel = 'noopener';
-            a.textContent = src;
-            a.title = item.image;
-            td.appendChild(a);
-          }
-        }
-        tr.appendChild(td);
-      }
-
-      if (toggles.showSource.checked) {
+      if (colSource.checked) {
         const td = document.createElement('td');
         td.className = 'source-cell';
         try {
@@ -200,7 +237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         tr.appendChild(td);
       }
 
-      if (toggles.showDate.checked) {
+      if (colDate.checked) {
         const td = document.createElement('td');
         td.className = 'date-cell';
         if (item.extractedAt) {

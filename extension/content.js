@@ -4,7 +4,8 @@
   // State
   let selectionMode = false;
   let currentElement = null;
-  let selectedElements = [];
+  let selectedElements = [];          // D-selected data items
+  let childSelections = new Map();    // Map<D-element, [{element, name}]>
   let overlay = null;
   let statusBox = null;
   let lastResult = null;
@@ -17,7 +18,9 @@
         startSelectionMode();
         sendResponse({ success: true });
       } else if (msg.action === 'getSelected') {
-        sendResponse({ elements: selectedElements.length });
+        const fieldCount = Array.from(childSelections.values())
+          .reduce((sum, arr) => sum + arr.length, 0);
+        sendResponse({ elements: selectedElements.length, fields: fieldCount });
       } else if (msg.action === 'generateSelector') {
         const result = generateCommonSelector();
         sendResponse(result);
@@ -36,13 +39,22 @@
       } else if (msg.action === 'runExtraction') {
         try {
           const els = document.querySelectorAll(msg.selector);
-          const data = Array.from(els).map(el => ({
-            text: el.textContent?.trim() || null,
-            link: el.querySelector('a')?.href || el.closest('a')?.href || null,
-            image: el.querySelector('img')?.src || null,
-            title: el.querySelector('[title]')?.title || el.title || null,
-            alt: el.querySelector('img')?.alt || null
-          }));
+          const fields = msg.fields;
+          let data;
+          if (fields && fields.length > 0) {
+            data = Array.from(els).map(el => {
+              const item = {};
+              for (const field of fields) {
+                item[field.name] = extractFieldValue(el, field);
+              }
+              return item;
+            });
+          } else {
+            // Fallback: no fields defined, extract textContent
+            data = Array.from(els).map(el => ({
+              text: el.textContent?.trim() || null
+            }));
+          }
           sendResponse({ data });
         } catch (e) {
           sendResponse({ data: [] });
@@ -53,6 +65,42 @@
       }
       return true;
     });
+  }
+
+  // Extract a field value from a parent element using field definition
+  function extractFieldValue(parentEl, field) {
+    let target = parentEl;
+    if (field.relativeSelector) {
+      // Handle selectors that start with "> " (direct child)
+      let sel = field.relativeSelector;
+      if (sel.startsWith('> ')) {
+        sel = ':scope ' + sel;
+      }
+      try {
+        target = parentEl.querySelector(sel) || parentEl;
+      } catch (e) {
+        target = parentEl;
+      }
+    }
+    return applyExtract(target, field.extract);
+  }
+
+  // Apply an extraction type to an element
+  function applyExtract(el, extract) {
+    switch (extract) {
+      case 'href':
+        return el.href || el.querySelector('a')?.href || null;
+      case 'src':
+        return el.src || el.querySelector('img')?.src || null;
+      case 'value':
+        return el.value || null;
+      case 'querySelector_a_href':
+        return el.querySelector('a')?.href || null;
+      case 'querySelector_img_src':
+        return el.querySelector('img')?.src || null;
+      default:
+        return el.textContent?.trim() || null;
+    }
   }
 
   // Start selection mode
@@ -118,6 +166,7 @@
         const all = data.savedSelectors || {};
         all[window.location.href] = {
           selector: lastResult.selector,
+          fields: lastResult.fields || [],
           extractionCode: lastResult.extractionCode,
           savedAt: Date.now()
         };
@@ -177,19 +226,215 @@
         currentElement.classList.add('dom2json-highlight');
         updateStatus();
       }
-    } else if (key === 'e') {
-      // Accept selection
+    } else if (key === 'd') {
+      // Select current element as a data item
       e.preventDefault();
       if (currentElement && !selectedElements.includes(currentElement)) {
         selectedElements.push(currentElement);
         currentElement.classList.add('dom2json-selected');
+        if (!childSelections.has(currentElement)) {
+          childSelections.set(currentElement, []);
+        }
         updateStatus();
       }
+    } else if (key === 'e') {
+      // Select current element as a field of its nearest D-ancestor
+      e.preventDefault();
+      if (!currentElement) return;
+
+      // Don't allow selecting a D-element as its own field
+      if (selectedElements.includes(currentElement)) return;
+
+      const parentDataItem = findParentDataItem(currentElement);
+      if (!parentDataItem) return;
+
+      // Check if already selected as a child
+      const children = childSelections.get(parentDataItem) || [];
+      if (children.some(c => c.element === currentElement)) return;
+
+      const name = autoNameField(currentElement, children);
+      children.push({ element: currentElement, name });
+      childSelections.set(parentDataItem, children);
+      currentElement.classList.add('dom2json-child-selected');
+      updateStatus();
     } else if (key === 'q') {
       // Exit selection mode
       e.preventDefault();
       stopSelectionMode();
     }
+  }
+
+  // Find nearest D-selected ancestor of an element
+  function findParentDataItem(el) {
+    let current = el.parentElement;
+    while (current) {
+      if (selectedElements.includes(current)) return current;
+      current = current.parentElement;
+    }
+    return null;
+  }
+
+  // Auto-name a field based on its element type and content
+  function autoNameField(el, existingChildren) {
+    const tag = el.tagName.toLowerCase();
+    let name;
+
+    if (tag === 'a' || el.querySelector('a')) {
+      name = 'link';
+    } else if (tag === 'img' || el.querySelector('img')) {
+      name = 'image';
+    } else if (/^h[1-6]$/.test(tag)) {
+      name = 'heading';
+    } else if (tag === 'time') {
+      name = 'date';
+    } else {
+      // Try to use a meaningful class name
+      const classes = Array.from(el.classList).filter(c => !c.startsWith('dom2json-'));
+      if (classes.length > 0) {
+        name = classes[0];
+      } else {
+        name = 'field_' + (existingChildren.length + 1);
+      }
+    }
+
+    // Deduplicate within same parent
+    const existingNames = existingChildren.map(c => c.name);
+    if (existingNames.includes(name)) {
+      let suffix = 2;
+      while (existingNames.includes(name + '_' + suffix)) suffix++;
+      name = name + '_' + suffix;
+    }
+
+    return name;
+  }
+
+  // Get extraction type for an element
+  function getExtractType(el) {
+    const tag = el.tagName.toLowerCase();
+
+    if (tag === 'a') return 'href';
+    if (tag === 'img') return 'src';
+    if (tag === 'input') return 'value';
+
+    // Check if the element contains an <a> as primary content
+    const anchors = el.querySelectorAll('a');
+    if (anchors.length === 1) return 'querySelector_a_href';
+
+    // Check if contains an <img>
+    const imgs = el.querySelectorAll('img');
+    if (imgs.length > 0) return 'querySelector_img_src';
+
+    return 'textContent';
+  }
+
+  // Generate a relative CSS selector from parent to child
+  function generateRelativeSelector(parent, child) {
+    const tag = child.tagName.toLowerCase();
+    const classes = Array.from(child.classList)
+      .filter(c => !c.startsWith('dom2json-'))
+      .map(c => '.' + CSS.escape(c))
+      .join('');
+
+    let selector = tag + classes;
+
+    // Check uniqueness within parent
+    try {
+      const matches = parent.querySelectorAll(':scope ' + selector);
+      if (matches.length === 1 && matches[0] === child) return selector;
+    } catch (e) {
+      // Fall through to more specific selector
+    }
+
+    // Try adding common attributes
+    for (const attr of ['role', 'type', 'name', 'data-testid']) {
+      if (child.hasAttribute(attr)) {
+        selector += `[${attr}="${CSS.escape(child.getAttribute(attr))}"]`;
+        try {
+          const matches = parent.querySelectorAll(':scope ' + selector);
+          if (matches.length === 1 && matches[0] === child) return selector;
+        } catch (e) { /* continue */ }
+      }
+    }
+
+    // Use nth-of-type as last resort
+    const siblings = parent.querySelectorAll(':scope > ' + tag + classes);
+    if (siblings.length > 1) {
+      // Find position among same-type siblings
+      let index = 1;
+      let current = child;
+      while (current.previousElementSibling) {
+        if (current.previousElementSibling.matches(tag + classes)) index++;
+        current = current.previousElementSibling;
+      }
+      // Try direct child with nth-of-type
+      const directSelector = tag + (classes || '') + ':nth-of-type(' + index + ')';
+      try {
+        const matches = parent.querySelectorAll(':scope > ' + directSelector);
+        if (matches.length === 1 && matches[0] === child) return '> ' + directSelector;
+      } catch (e) { /* continue */ }
+    }
+
+    // Build path from parent to child
+    const path = [];
+    let node = child;
+    while (node && node !== parent) {
+      const nodeTag = node.tagName.toLowerCase();
+      const nodeClasses = Array.from(node.classList)
+        .filter(c => !c.startsWith('dom2json-'))
+        .map(c => '.' + CSS.escape(c))
+        .join('');
+      path.unshift(nodeTag + nodeClasses);
+      node = node.parentElement;
+    }
+
+    return path.join(' > ');
+  }
+
+  // Find common relative selectors across multiple D-elements for their E-children
+  function buildFieldDefinitions() {
+    const fields = [];
+
+    // Get the first D-element that has children as the reference
+    let referenceParent = null;
+    let referenceChildren = [];
+    for (const [parent, children] of childSelections) {
+      if (children.length > 0) {
+        referenceParent = parent;
+        referenceChildren = children;
+        break;
+      }
+    }
+
+    if (!referenceParent || referenceChildren.length === 0) return fields;
+
+    for (let i = 0; i < referenceChildren.length; i++) {
+      const child = referenceChildren[i];
+      const relSel = generateRelativeSelector(referenceParent, child.element);
+      const extract = getExtractType(child.element);
+
+      // Verify selector works across other D-elements too
+      let commonSelector = relSel;
+      for (const [parent, children] of childSelections) {
+        if (parent === referenceParent) continue;
+        if (children.length === 0) continue;
+        // Check if the relative selector finds something in this parent
+        try {
+          const match = parent.querySelector(commonSelector.replace(/^> /, ':scope > '));
+          if (!match) {
+            // Selector doesn't work for this parent; keep the reference selector anyway
+            break;
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      fields.push({
+        name: child.name,
+        relativeSelector: commonSelector,
+        extract: extract
+      });
+    }
+
+    return fields;
   }
 
   function updateStatus() {
@@ -208,13 +453,17 @@
       tagInfo = `<${tag}${id}${classes}>`;
     }
 
+    const fieldCount = Array.from(childSelections.values())
+      .reduce((sum, arr) => sum + arr.length, 0);
+
     statusBox.innerHTML = `
       <div><strong>Selection Mode</strong></div>
       <div>Current: ${tagInfo || 'none'}</div>
-      <div>Selected: ${selectedElements.length} element(s)</div>
+      <div>Data items: ${selectedElements.length} | Fields: ${fieldCount}</div>
       <hr style="border-color:#555;margin:5px 0">
+      <div><kbd>D</kbd> select item <kbd>E</kbd> select field</div>
       <div><kbd>W</kbd> broader <kbd>S</kbd> narrower</div>
-      <div><kbd>E</kbd> select <kbd>Q</kbd> exit</div>
+      <div><kbd>Q</kbd> exit</div>
     `;
   }
 
@@ -222,7 +471,14 @@
     selectedElements.forEach(el => {
       el.classList.remove('dom2json-selected');
     });
+    // Clear child selection highlights
+    for (const [, children] of childSelections) {
+      for (const child of children) {
+        child.element.classList.remove('dom2json-child-selected');
+      }
+    }
     selectedElements = [];
+    childSelections = new Map();
     lastResult = null;
     chrome.runtime.sendMessage({ action: 'updateBadge', text: '' });
   }
@@ -245,11 +501,15 @@
     // Test the selector
     const matched = document.querySelectorAll(commonSelector);
 
+    // Build field definitions from E-children
+    const fields = buildFieldDefinitions();
+
     // Generate extraction code
-    const extractionCode = generateExtractionCode(commonSelector, selectedElements);
+    const extractionCode = generateExtractionCode(commonSelector, selectedElements, fields);
 
     return {
       selector: commonSelector,
+      fields: fields,
       matchedCount: matched.length,
       selectedCount: selectedElements.length,
       extractionCode: extractionCode
@@ -367,12 +627,42 @@
     return common.map(name => ({ name }));
   }
 
-  function generateExtractionCode(selector, elements) {
-    // Analyze what attributes are present in selected elements
-    const attrAnalysis = {};
+  function generateExtractionCode(selector, elements, fields) {
+    const escapedSelector = selector.replace(/'/g, "\\'");
 
+    if (fields && fields.length > 0) {
+      const fieldExtractors = fields.map(f => {
+        const selPart = f.relativeSelector
+          ? `el.querySelector('${f.relativeSelector.replace(/'/g, "\\'")}')`
+          : 'el';
+        switch (f.extract) {
+          case 'href':
+            return `  ${f.name}: ${selPart}?.href || null`;
+          case 'src':
+            return `  ${f.name}: ${selPart}?.src || null`;
+          case 'value':
+            return `  ${f.name}: ${selPart}?.value || null`;
+          case 'querySelector_a_href':
+            return `  ${f.name}: ${selPart}?.querySelector('a')?.href || null`;
+          case 'querySelector_img_src':
+            return `  ${f.name}: ${selPart}?.querySelector('img')?.src || null`;
+          default:
+            return `  ${f.name}: ${selPart}?.textContent?.trim() || null`;
+        }
+      });
+
+      return `const elements = document.querySelectorAll('${escapedSelector}');
+const data = Array.from(elements).map(el => ({
+${fieldExtractors.join(',\n')}
+}));
+
+console.table(data);
+data; // Returns the array`;
+    }
+
+    // Fallback: analyze elements like before
+    const attrAnalysis = {};
     elements.forEach(el => {
-      // Check for common data sources
       const checks = {
         'text': el.textContent?.trim().slice(0, 50),
         'href': el.querySelector('a')?.href || el.closest('a')?.href,
@@ -381,7 +671,6 @@
         'alt': el.querySelector('img')?.alt,
         'data-*': Array.from(el.attributes).filter(a => a.name.startsWith('data-')).map(a => a.name)
       };
-
       for (const [key, value] of Object.entries(checks)) {
         if (value && (Array.isArray(value) ? value.length > 0 : true)) {
           attrAnalysis[key] = (attrAnalysis[key] || 0) + 1;
@@ -389,39 +678,33 @@
       }
     });
 
-    // Build extraction based on what's commonly available
     const extractors = [];
-
     if (attrAnalysis['text'] === elements.length) {
-      extractors.push(`text: el.textContent?.trim()`);
+      extractors.push(`  text: el.textContent?.trim()`);
     }
     if (attrAnalysis['href'] === elements.length) {
-      extractors.push(`link: el.querySelector('a')?.href || el.closest('a')?.href`);
+      extractors.push(`  link: el.querySelector('a')?.href || el.closest('a')?.href`);
     }
     if (attrAnalysis['src'] === elements.length) {
-      extractors.push(`image: el.querySelector('img')?.src`);
+      extractors.push(`  image: el.querySelector('img')?.src`);
     }
     if (attrAnalysis['title'] === elements.length) {
-      extractors.push(`title: el.querySelector('[title]')?.title || el.title`);
+      extractors.push(`  title: el.querySelector('[title]')?.title || el.title`);
     }
     if (attrAnalysis['alt'] === elements.length) {
-      extractors.push(`alt: el.querySelector('img')?.alt`);
+      extractors.push(`  alt: el.querySelector('img')?.alt`);
     }
-
-    // Add fallback for text extraction from common nested elements
     if (!extractors.some(e => e.includes('text'))) {
-      extractors.push(`text: el.textContent?.trim()`);
+      extractors.push(`  text: el.textContent?.trim()`);
     }
 
-    const code = `const elements = document.querySelectorAll('${selector.replace(/'/g, "\\'")}');
+    return `const elements = document.querySelectorAll('${escapedSelector}');
 const data = Array.from(elements).map(el => ({
-  ${extractors.join(',\n  ')}
+${extractors.join(',\n')}
 }));
 
 console.table(data);
 data; // Returns the array`;
-
-    return code;
   }
 
   function exposeToConsole() {

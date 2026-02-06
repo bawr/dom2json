@@ -31,21 +31,21 @@ async function getAllExtractedData() {
   return data.extractedData || [];
 }
 
+function extractFieldsForDedup(item) {
+  const { id, url, extractedAt, ...fields } = item;
+  return JSON.stringify(fields);
+}
+
 async function addExtractedData(url, items) {
   const all = await getAllExtractedData();
   const existing = new Set(
-    all.filter(e => e.url === url).map(e => JSON.stringify({
-      text: e.text, link: e.link, image: e.image, title: e.title, alt: e.alt
-    }))
+    all.filter(e => e.url === url).map(e => extractFieldsForDedup(e))
   );
 
   const now = Date.now();
   let added = 0;
   for (let i = 0; i < items.length; i++) {
-    const key = JSON.stringify({
-      text: items[i].text, link: items[i].link, image: items[i].image,
-      title: items[i].title, alt: items[i].alt
-    });
+    const key = extractFieldsForDedup({ ...items[i] });
     if (!existing.has(key)) {
       existing.add(key);
       all.push({ id: now + '-' + i, url, extractedAt: now, ...items[i] });
@@ -69,10 +69,7 @@ async function clearExtractedData() {
 // --- View settings helpers ---
 
 const DEFAULT_VIEW_SETTINGS = {
-  showText: true,
-  showTitle: false,
-  showLink: true,
-  showImage: false,
+  fieldVisibility: {},  // {fieldName: bool} — new fields default to visible
   previewImages: false,
   showSource: true,
   showDate: true,
