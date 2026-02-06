@@ -189,7 +189,17 @@
       });
       chrome.storage.local.get('savedSelectors', (data) => {
         const all = data.savedSelectors || {};
-        all[window.location.href] = {
+        // Reuse an existing wildcard key if one matches this URL
+        const url = window.location.href;
+        let key = url;
+        for (const k of Object.keys(all)) {
+          if (k === url) { key = k; break; }
+          if (k.includes('*')) {
+            const re = new RegExp('^' + k.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+            if (re.test(url)) { key = k; break; }
+          }
+        }
+        all[key] = {
           selector: lastResult.selector,
           fields: lastResult.fields || [],
           extractionCode: lastResult.extractionCode,

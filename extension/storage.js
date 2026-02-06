@@ -3,14 +3,42 @@ async function getAllSavedSelectors() {
   return data.savedSelectors || {};
 }
 
+// Convert a URL pattern with * wildcards to a RegExp
+function urlPatternToRegex(pattern) {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  const withWildcards = escaped.replace(/\*/g, '.*');
+  return new RegExp('^' + withWildcards + '$');
+}
+
+// Find the stored key that matches a URL (exact first, then wildcards)
+function findMatchingUrlKey(all, url) {
+  if (all[url]) return url;
+  for (const key of Object.keys(all)) {
+    if (key.includes('*') && urlPatternToRegex(key).test(url)) {
+      return key;
+    }
+  }
+  return null;
+}
+
 async function getSavedSelector(url) {
   const all = await getAllSavedSelectors();
-  return all[url] || null;
+  const key = findMatchingUrlKey(all, url);
+  if (!key) return null;
+  return { ...all[key], _urlKey: key };
 }
 
 async function saveSelector(url, selectorData) {
   const all = await getAllSavedSelectors();
   all[url] = { ...selectorData, savedAt: Date.now() };
+  await chrome.storage.local.set({ savedSelectors: all });
+}
+
+async function renameSelectorUrl(oldUrl, newUrl) {
+  const all = await getAllSavedSelectors();
+  if (!all[oldUrl]) return;
+  all[newUrl] = all[oldUrl];
+  if (oldUrl !== newUrl) delete all[oldUrl];
   await chrome.storage.local.set({ savedSelectors: all });
 }
 

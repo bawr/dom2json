@@ -32,16 +32,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const toggleCodeBtn = document.getElementById('toggleCodeBtn');
   const fieldsSection = document.getElementById('fieldsSection');
   const fieldsList = document.getElementById('fieldsList');
+  const urlSection = document.getElementById('urlSection');
+  const urlPatternInput = document.getElementById('urlPatternInput');
 
   // Track whether a selector is loaded (generated or from storage)
   let hasSelector = false;
   let currentFields = [];  // [{name, relativeSelector, extract}]
+  let savedUrlKey = null;  // The storage key this selector is saved under
 
   function showSelectorReady() {
     hasSelector = true;
     extractBtn.style.display = 'block';
     detailToggles.style.display = 'block';
     matchInfo.classList.add('visible');
+    urlSection.style.display = 'block';
   }
 
   function hideSelectorReady() {
@@ -54,6 +58,8 @@ document.addEventListener('DOMContentLoaded', () => {
     toggleSelectorBtn.textContent = 'Show Selector';
     toggleCodeBtn.textContent = 'Show Code';
     hideFieldsSection();
+    urlSection.style.display = 'none';
+    savedUrlKey = null;
   }
 
   function showFieldsSection(fields) {
@@ -104,18 +110,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Persist current field names back to saved selector
   async function saveCurrentFields() {
-    if (!currentFields.length) return;
+    if (!currentFields.length || !savedUrlKey) return;
     const selector = selectorOutput.textContent;
     if (!selector) return;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const saved = await getSavedSelector(tab.url);
+    const saved = await getSavedSelector(savedUrlKey);
     if (!saved) return;
     saved.fields = currentFields.map(f => ({
       name: f.name,
       relativeSelector: f.relativeSelector,
       extract: f.extract
     }));
-    await saveSelector(tab.url, saved);
+    await saveSelector(savedUrlKey, saved);
   }
 
   // Ask content script to highlight elements matching a field's relative selector
@@ -134,6 +139,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     chrome.tabs.sendMessage(tab.id, { action: 'clearHighlightField' });
   }
+
+  // URL pattern editing — rename the storage key on change
+  let urlDebounce = null;
+  urlPatternInput.addEventListener('input', () => {
+    clearTimeout(urlDebounce);
+    urlDebounce = setTimeout(async () => {
+      const newKey = urlPatternInput.value.trim();
+      if (!newKey || !savedUrlKey || newKey === savedUrlKey) return;
+      await renameSelectorUrl(savedUrlKey, newKey);
+      savedUrlKey = newKey;
+    }, 500);
+  });
 
   // Get current tab and update count
   async function updateCount() {
@@ -177,7 +194,9 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.action.setBadgeText({ text: String(result.matchedCount) });
     chrome.action.setBadgeBackgroundColor({ color: '#ff6600' });
 
-    await saveSelector(tab.url, {
+    savedUrlKey = tab.url;
+    urlPatternInput.value = savedUrlKey;
+    await saveSelector(savedUrlKey, {
       selector: result.selector,
       fields: result.fields || [],
       extractionCode: result.extractionCode
@@ -194,7 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
   clearBtn.addEventListener('click', async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     await chrome.tabs.sendMessage(tab.id, { action: 'clearSelection' });
-    await deleteSelector(tab.url);
+    await deleteSelector(savedUrlKey || tab.url);
     updateCount();
     hideSelectorReady();
     extractStatus.style.display = 'none';
@@ -268,6 +287,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const saved = await getSavedSelector(tab.url);
     if (!saved) return;
+
+    savedUrlKey = saved._urlKey || tab.url;
+    urlPatternInput.value = savedUrlKey;
 
     selectorOutput.textContent = saved.selector;
     codeOutput.textContent = saved.extractionCode;
