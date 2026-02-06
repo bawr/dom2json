@@ -59,6 +59,25 @@
         } catch (e) {
           sendResponse({ data: [] });
         }
+      } else if (msg.action === 'highlightField') {
+        clearFieldHighlights();
+        try {
+          const parents = document.querySelectorAll(msg.selector);
+          parents.forEach(parent => {
+            if (msg.relativeSelector) {
+              let sel = msg.relativeSelector;
+              if (sel.startsWith('> ')) sel = ':scope ' + sel;
+              const child = parent.querySelector(sel);
+              if (child) child.classList.add('dom2json-field-highlight');
+            } else {
+              parent.classList.add('dom2json-field-highlight');
+            }
+          });
+        } catch (e) { /* ignore */ }
+        sendResponse({ success: true });
+      } else if (msg.action === 'clearHighlightField') {
+        clearFieldHighlights();
+        sendResponse({ success: true });
       } else if (msg.action === 'clearSelection') {
         clearSelection();
         sendResponse({ success: true });
@@ -96,6 +115,8 @@
         return el.value || null;
       case 'querySelector_a_href':
         return el.querySelector('a')?.href || null;
+      case 'querySelector_a_text':
+        return el.querySelector('a')?.textContent?.trim() || null;
       case 'querySelector_img_src':
         return el.querySelector('img')?.src || null;
       default:
@@ -252,8 +273,26 @@
       const children = childSelections.get(parentDataItem) || [];
       if (children.some(c => c.element === currentElement)) return;
 
-      const name = autoNameField(currentElement, children);
-      children.push({ element: currentElement, name });
+      const tag = currentElement.tagName.toLowerCase();
+      if (isLinkElement(currentElement)) {
+        // Links produce two fields: URL and text
+        const isDirectA = tag === 'a';
+        const urlName = autoNameField(currentElement, children, 'link_url');
+        children.push({
+          element: currentElement,
+          name: urlName,
+          extract: isDirectA ? 'href' : 'querySelector_a_href'
+        });
+        const textName = autoNameField(currentElement, children, 'link_text');
+        children.push({
+          element: currentElement,
+          name: textName,
+          extract: isDirectA ? 'textContent' : 'querySelector_a_text'
+        });
+      } else {
+        const name = autoNameField(currentElement, children);
+        children.push({ element: currentElement, name });
+      }
       childSelections.set(parentDataItem, children);
       currentElement.classList.add('dom2json-child-selected');
       updateStatus();
@@ -275,25 +314,28 @@
   }
 
   // Auto-name a field based on its element type and content
-  function autoNameField(el, existingChildren) {
-    const tag = el.tagName.toLowerCase();
-    let name;
+  function autoNameField(el, existingChildren, suggestedName) {
+    let name = suggestedName;
 
-    if (tag === 'a' || el.querySelector('a')) {
-      name = 'link';
-    } else if (tag === 'img' || el.querySelector('img')) {
-      name = 'image';
-    } else if (/^h[1-6]$/.test(tag)) {
-      name = 'heading';
-    } else if (tag === 'time') {
-      name = 'date';
-    } else {
-      // Try to use a meaningful class name
-      const classes = Array.from(el.classList).filter(c => !c.startsWith('dom2json-'));
-      if (classes.length > 0) {
-        name = classes[0];
+    if (!name) {
+      const tag = el.tagName.toLowerCase();
+
+      if (tag === 'a' || el.querySelector('a')) {
+        name = 'link';
+      } else if (tag === 'img' || el.querySelector('img')) {
+        name = 'image';
+      } else if (/^h[1-6]$/.test(tag)) {
+        name = 'heading';
+      } else if (tag === 'time') {
+        name = 'date';
       } else {
-        name = 'field_' + (existingChildren.length + 1);
+        // Try to use a meaningful class name
+        const classes = Array.from(el.classList).filter(c => !c.startsWith('dom2json-'));
+        if (classes.length > 0) {
+          name = classes[0];
+        } else {
+          name = 'field_' + (existingChildren.length + 1);
+        }
       }
     }
 
@@ -306,6 +348,13 @@
     }
 
     return name;
+  }
+
+  // Check if an element is or contains a link
+  function isLinkElement(el) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'a') return true;
+    return el.querySelectorAll('a').length === 1;
   }
 
   // Get extraction type for an element
@@ -410,7 +459,7 @@
     for (let i = 0; i < referenceChildren.length; i++) {
       const child = referenceChildren[i];
       const relSel = generateRelativeSelector(referenceParent, child.element);
-      const extract = getExtractType(child.element);
+      const extract = child.extract || getExtractType(child.element);
 
       // Verify selector works across other D-elements too
       let commonSelector = relSel;
@@ -437,10 +486,48 @@
     return fields;
   }
 
+  // Describe what an element contains for the status display
+  function describeElement(el) {
+    const tag = el.tagName.toLowerCase();
+    const parts = [];
+
+    // Direct tag type hints
+    if (tag === 'a') parts.push('link');
+    else if (tag === 'img') parts.push('image');
+    else if (tag === 'input' || tag === 'textarea' || tag === 'select') parts.push('input');
+    else if (/^h[1-6]$/.test(tag)) parts.push('heading');
+    else if (tag === 'time') parts.push('date');
+
+    // Notable children (only if element isn't that type itself)
+    if (tag !== 'a' && el.querySelector('a')) parts.push('has &lt;a&gt;');
+    if (tag !== 'img' && el.querySelector('img')) parts.push('has &lt;img&gt;');
+    if (tag !== 'time' && el.querySelector('time')) parts.push('has &lt;time&gt;');
+
+    // What extraction would produce
+    const extract = getExtractType(el);
+    const extractLabel = formatExtractType(extract);
+
+    return { parts, extractLabel };
+  }
+
+  // Human-readable extract type
+  function formatExtractType(extract) {
+    switch (extract) {
+      case 'href': return 'href';
+      case 'src': return 'src';
+      case 'value': return 'value';
+      case 'querySelector_a_href': return 'child a.href';
+      case 'querySelector_a_text': return 'child a.text';
+      case 'querySelector_img_src': return 'child img.src';
+      default: return 'text';
+    }
+  }
+
   function updateStatus() {
     if (!statusBox) return;
 
     let tagInfo = '';
+    let contentHint = '';
     if (currentElement) {
       const tag = currentElement.tagName.toLowerCase();
       const id = currentElement.id ? `#${currentElement.id}` : '';
@@ -451,6 +538,12 @@
         .map(c => `.${c}`)
         .join('');
       tagInfo = `<${tag}${id}${classes}>`;
+
+      const desc = describeElement(currentElement);
+      const hints = [];
+      if (desc.parts.length > 0) hints.push(desc.parts.join(', '));
+      hints.push('→ ' + desc.extractLabel);
+      contentHint = `<div style="color:#aaa;font-size:11px">${hints.join(' · ')}</div>`;
     }
 
     const fieldCount = Array.from(childSelections.values())
@@ -459,12 +552,19 @@
     statusBox.innerHTML = `
       <div><strong>Selection Mode</strong></div>
       <div>Current: ${tagInfo || 'none'}</div>
+      ${contentHint}
       <div>Data items: ${selectedElements.length} | Fields: ${fieldCount}</div>
       <hr style="border-color:#555;margin:5px 0">
       <div><kbd>D</kbd> select item <kbd>E</kbd> select field</div>
       <div><kbd>W</kbd> broader <kbd>S</kbd> narrower</div>
       <div><kbd>Q</kbd> exit</div>
     `;
+  }
+
+  function clearFieldHighlights() {
+    document.querySelectorAll('.dom2json-field-highlight').forEach(el => {
+      el.classList.remove('dom2json-field-highlight');
+    });
   }
 
   function clearSelection() {
@@ -644,6 +744,8 @@
             return `  ${f.name}: ${selPart}?.value || null`;
           case 'querySelector_a_href':
             return `  ${f.name}: ${selPart}?.querySelector('a')?.href || null`;
+          case 'querySelector_a_text':
+            return `  ${f.name}: ${selPart}?.querySelector('a')?.textContent?.trim() || null`;
           case 'querySelector_img_src':
             return `  ${f.name}: ${selPart}?.querySelector('img')?.src || null`;
           default:

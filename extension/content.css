@@ -37,6 +37,13 @@
   z-index: 2147483647 !important;
 }
 
+/* Field highlight from popup (focus on field name input) */
+.dom2json-field-highlight {
+  outline: 3px dashed #33ccff !important;
+  outline-offset: 1px !important;
+  background-color: rgba(51, 204, 255, 0.12) !important;
+}
+
 /* Status indicator */
 .dom2json-status {
   position: fixed;

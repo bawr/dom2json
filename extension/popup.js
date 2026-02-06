@@ -1,3 +1,15 @@
+function formatExtractType(extract) {
+  switch (extract) {
+    case 'href': return '→ href';
+    case 'src': return '→ src';
+    case 'value': return '→ value';
+    case 'querySelector_a_href': return '→ child a.href';
+    case 'querySelector_a_text': return '→ child a.text';
+    case 'querySelector_img_src': return '→ child img.src';
+    default: return '→ text';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const countEl = document.getElementById('count');
   const matchInfo = document.getElementById('matchInfo');
@@ -62,11 +74,18 @@ document.addEventListener('DOMContentLoaded', () => {
       input.dataset.index = i;
       input.addEventListener('input', (e) => {
         currentFields[e.target.dataset.index].name = e.target.value;
+        saveCurrentFields();
+      });
+      input.addEventListener('focus', () => {
+        highlightFieldInPage(f.relativeSelector);
+      });
+      input.addEventListener('blur', () => {
+        clearFieldHighlight();
       });
 
       const info = document.createElement('span');
       info.className = 'field-info';
-      info.textContent = `${f.extract}`;
+      info.textContent = formatExtractType(f.extract);
       info.title = f.relativeSelector || '(root)';
 
       row.appendChild(input);
@@ -79,6 +98,39 @@ document.addEventListener('DOMContentLoaded', () => {
     fieldsSection.style.display = 'none';
     fieldsList.innerHTML = '';
     currentFields = [];
+  }
+
+  // Persist current field names back to saved selector
+  async function saveCurrentFields() {
+    if (!currentFields.length) return;
+    const selector = selectorOutput.textContent;
+    if (!selector) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const saved = await getSavedSelector(tab.url);
+    if (!saved) return;
+    saved.fields = currentFields.map(f => ({
+      name: f.name,
+      relativeSelector: f.relativeSelector,
+      extract: f.extract
+    }));
+    await saveSelector(tab.url, saved);
+  }
+
+  // Ask content script to highlight elements matching a field's relative selector
+  async function highlightFieldInPage(relativeSelector) {
+    const selector = selectorOutput.textContent;
+    if (!selector) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    chrome.tabs.sendMessage(tab.id, {
+      action: 'highlightField',
+      selector,
+      relativeSelector: relativeSelector || null
+    });
+  }
+
+  async function clearFieldHighlight() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    chrome.tabs.sendMessage(tab.id, { action: 'clearHighlightField' });
   }
 
   // Get current tab and update count
