@@ -1,9 +1,59 @@
+function formatExtractType(extract) {
+  switch (extract) {
+    case 'href': return 'href';
+    case 'src': return 'src';
+    case 'value': return 'value';
+    case 'alt': return 'alt';
+    case 'querySelector_a_href': return 'a.href';
+    case 'querySelector_a_text': return 'a.text';
+    case 'querySelector_img_src': return 'img.src';
+    case 'querySelector_img_alt': return 'img.alt';
+    default: return 'text';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   const tableBody = document.getElementById('tableBody');
   const selectorTable = document.getElementById('selectorTable');
   const emptyState = document.getElementById('emptyState');
   const entryCount = document.getElementById('entryCount');
   const clearAllBtn = document.getElementById('clearAllBtn');
+
+  function buildFieldsCell(fields) {
+    const td = document.createElement('td');
+    td.className = 'fields-cell';
+
+    if (!fields || fields.length === 0) {
+      const span = document.createElement('span');
+      span.className = 'no-fields';
+      span.textContent = 'none (full text)';
+      td.appendChild(span);
+      return td;
+    }
+
+    for (const f of fields) {
+      const tag = document.createElement('span');
+      tag.className = 'field-tag';
+
+      const name = document.createElement('span');
+      name.className = 'field-name';
+      name.textContent = f.name || '(empty)';
+      tag.appendChild(name);
+
+      const extract = document.createElement('span');
+      extract.className = 'field-extract';
+      extract.textContent = formatExtractType(f.extract);
+      tag.appendChild(extract);
+
+      if (f.relativeSelector) {
+        tag.title = f.relativeSelector;
+      }
+
+      td.appendChild(tag);
+    }
+
+    return td;
+  }
 
   async function render() {
     const all = await getAllSavedSelectors();
@@ -39,6 +89,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       selectorTd.textContent = data.selector;
       selectorTd.title = data.selector;
 
+      const fieldsTd = buildFieldsCell(data.fields);
+
       const dateTd = document.createElement('td');
       dateTd.className = 'date-cell';
       dateTd.textContent = data.savedAt
@@ -60,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       tr.appendChild(urlTd);
       tr.appendChild(selectorTd);
+      tr.appendChild(fieldsTd);
       tr.appendChild(dateTd);
       tr.appendChild(actionTd);
       tableBody.appendChild(tr);

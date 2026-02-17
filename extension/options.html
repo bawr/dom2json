@@ -77,6 +77,36 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .fields-cell {
+      font-size: 12px;
+      min-width: 180px;
+    }
+    .fields-cell .field-tag {
+      display: inline-block;
+      background: #2d2d4a;
+      border-radius: 3px;
+      padding: 2px 7px;
+      margin: 2px 3px 2px 0;
+      font-family: 'Monaco', 'Consolas', monospace;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .fields-cell .field-name {
+      color: #6ec6ff;
+    }
+    .fields-cell .field-extract {
+      color: #888;
+      margin-left: 3px;
+    }
+    .fields-cell .field-selector {
+      color: #555;
+      font-size: 10px;
+      margin-left: 3px;
+    }
+    .fields-cell .no-fields {
+      color: #555;
+      font-style: italic;
+    }
     .date-cell {
       color: #888;
       font-size: 12px;
@@ -113,6 +143,7 @@
       <tr>
         <th>URL</th>
         <th>Selector</th>
+        <th>Fields</th>
         <th>Saved</th>
         <th></th>
       </tr>
